@@ -1,0 +1,4 @@
+## [0.2.27] - 2026-12-08
+
+- El componente llamaba a la API del Supervisor por red con `SUPERVISOR_TOKEN`: `/addons`, `/addons/{slug}/info`, `/addons/{slug}/options` y `/addons/{slug}/restart`. Home Assistant levanta el aviso **Uso obsoleto del token de la API de Supervisor** y ese camino deja de funcionar en 2027.6. Ahora todo pasa por el cliente que expone la integración `hassio` (`get_supervisor_client`), que habla por el socket del Supervisor y no necesita el token. El manifest declara `after_dependencies: [hassio]` y cada llamada degrada con un aviso en el log si el Supervisor no está disponible.
+- Desaparecen `SUPERVISOR_URL` y las sesiones propias contra `http://supervisor`: el listado, el detalle del add-on, el guardado de las opciones y el reinicio van por el cliente. El panel, la descarga del QR y la restauración de la llave siguen igual.
