@@ -32,7 +32,6 @@ from .const import (
     DUMP_FILE,
     EXCLUIDOS,
     STORAGE_FILE,
-    SUPERVISOR_URL,
     TOKEN_FILE,
 )
 from .crypto import MARCA, cifrar, descifrar, esta_cifrado
@@ -57,52 +56,45 @@ def _leer_o_crear_token() -> str:
     return token
 
 
-async def _url_addon() -> str | None:
-    """Pregunta al Supervisor dónde escucha el add-on.
+async def _url_addon(hass: HomeAssistant) -> str | None:
+    """Pregunta al Supervisor dónde escucha el add-on, por el cliente de Core.
+
+    Se usa el cliente que expone la integración `hassio`: habla por el socket del
+    Supervisor, así que no depende del token de la API —cuyo uso por red queda
+    obsoleto en Home Assistant 2027.6— y no abre una sesión propia.
 
     El listado no trae la dirección: hay que pedir el detalle del add-on. Se
     prefiere su IP, que no depende de la resolución de nombres interna.
     """
-    token = os.environ.get("SUPERVISOR_TOKEN")
-    if not token:
+    from homeassistant.components.hassio import get_supervisor_client
+
+    try:
+        cliente = get_supervisor_client(hass)
+        addons = await cliente.addons.list()
+    except Exception as err:
+        _LOGGER.warning("safe_store: no pude listar los add-ons: %s", err)
         return None
 
-    cabeceras = {"Authorization": f"Bearer {token}"}
-    timeout = aiohttp.ClientTimeout(total=ADDON_TIMEOUT)
+    slug = next(
+        (str(addon.slug) for addon in addons if str(addon.slug).endswith(ADDON_SLUG)),
+        None,
+    )
+    if not slug:
+        return None
+
     try:
-        async with aiohttp.ClientSession(timeout=timeout, headers=cabeceras) as sesion:
-            async with sesion.get(f"{SUPERVISOR_URL}/addons") as resp:
-                if resp.status != 200:
-                    return None
-                listado = await resp.json()
-
-            slug = next(
-                (
-                    addon["slug"]
-                    for addon in (listado.get("data") or {}).get("addons", [])
-                    if str(addon.get("slug", "")).endswith(ADDON_SLUG)
-                ),
-                None,
-            )
-            if not slug:
-                return None
-
-            async with sesion.get(f"{SUPERVISOR_URL}/addons/{slug}/info") as resp:
-                if resp.status != 200:
-                    return None
-                detalle = await resp.json()
-    except (aiohttp.ClientError, TimeoutError, ValueError) as err:
+        detalle = await cliente.addons.addon_info(slug)
+    except Exception as err:
         _LOGGER.warning("safe_store: no pude consultar el add-on: %s", err)
         return None
 
-    datos = detalle.get("data") or {}
-    host = datos.get("ip_address") or datos.get("hostname")
+    host = detalle.ip_address or detalle.hostname
     return f"http://{host}:{ADDON_PORT}/unlock" if host else None
 
 
 async def _clave_desde_addon(hass: HomeAssistant) -> bytes | None:
     """Pide la master key al add-on. Devuelve None si no está disponible."""
-    url = await _url_addon()
+    url = await _url_addon(hass)
     if not url:
         _LOGGER.info("safe_store: el add-on no está disponible")
         return None

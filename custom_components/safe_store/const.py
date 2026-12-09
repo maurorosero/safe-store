@@ -26,7 +26,6 @@ STORAGE_FILE = Path("/config/.storage/core.config_entries")
 ADDON_SLUG = "secrets_unlocker"
 ADDON_PORT = 8099
 ADDON_TIMEOUT = 10
-SUPERVISOR_URL = "http://supervisor"
 
 # Dominios cuyo data escribe otra parte (el Supervisor) y no contiene credenciales.
 EXCLUIDOS = frozenset({"hassio"})
