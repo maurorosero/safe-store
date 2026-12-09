@@ -7,6 +7,7 @@ versionado [SemVer](https://semver.org/lang/es/).
 
 - El componente llamaba a la API del Supervisor por red con `SUPERVISOR_TOKEN` (`/addons`, `/addons/{slug}/info`, `/addons/{slug}/options`, `/addons/{slug}/restart`). Home Assistant levantó el aviso de uso obsoleto y ese camino deja de funcionar en 2027.6. Ahora usa el cliente que expone la integración `hassio` (`get_supervisor_client`), que habla por el socket del Supervisor y no necesita el token; el manifest declara `after_dependencies: [hassio]` y cada llamada degrada con un aviso en el log si el Supervisor no está disponible.
 - Desaparecen `SUPERVISOR_URL` y las sesiones propias contra `http://supervisor`: el listado, el detalle del add-on, el guardado de opciones y el reinicio van por el cliente. El panel sigue igual.
+- El `manifest.json` queda con las claves en orden alfabético después de `domain` y `name`, como exige `hassfest`, y el release viaja con su expediente en `.changes/release-0.2.27.md`.
 
 ## [0.2.26] - 2026-11-27
 
