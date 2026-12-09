@@ -1,6 +1,9 @@
 {
   "domain": "safe_store",
   "name": "Safe Store",
+  "after_dependencies": [
+    "hassio"
+  ],
   "codeowners": [
     "@maurorosero"
   ],
@@ -8,9 +11,6 @@
   "dependencies": [
     "http",
     "frontend"
-  ],
-  "after_dependencies": [
-    "hassio"
   ],
   "documentation": "https://github.com/maurorosero/safe-store",
   "integration_type": "service",
