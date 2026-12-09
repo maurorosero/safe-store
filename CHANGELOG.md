@@ -3,6 +3,11 @@
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y
 versionado [SemVer](https://semver.org/lang/es/).
 
+## [0.2.27] - 2026-12-08
+
+- El componente llamaba a la API del Supervisor por red con `SUPERVISOR_TOKEN` (`/addons`, `/addons/{slug}/info`, `/addons/{slug}/options`, `/addons/{slug}/restart`). Home Assistant levantó el aviso de uso obsoleto y ese camino deja de funcionar en 2027.6. Ahora usa el cliente que expone la integración `hassio` (`get_supervisor_client`), que habla por el socket del Supervisor y no necesita el token; el manifest declara `after_dependencies: [hassio]` y cada llamada degrada con un aviso en el log si el Supervisor no está disponible.
+- Desaparecen `SUPERVISOR_URL` y las sesiones propias contra `http://supervisor`: el listado, el detalle del add-on, el guardado de opciones y el reinicio van por el cliente. El panel sigue igual.
+
 ## [0.2.26] - 2026-11-27
 
 - El README describia un producto que ya no existe: pedia pegar la master key a mano, mandaba al Ingress del add-on, afirmaba que /data entero queda fuera del backup (solo se excluye master.key) y decia que el panel no distingue administradores. Se reescribe con el flujo real (imagen publicada, llave generada en /data/master.key, panel del componente solo para admin) y se agrega arriba la advertencia de que el shim hookea un metodo privado y puede romperse con una actualizacion de HA.

@@ -1,6 +1,9 @@
 {
   "domain": "safe_store",
   "name": "Safe Store",
+  "after_dependencies": [
+    "hassio"
+  ],
   "codeowners": [
     "@maurorosero"
   ],
@@ -15,5 +18,5 @@
   "issue_tracker": "https://github.com/maurorosero/safe-store/issues",
   "quality_scale": "bronze",
   "requirements": [],
-  "version": "0.2.26"
+  "version": "0.2.27"
 }

@@ -17,16 +17,17 @@ from __future__ import annotations
 
 import hashlib
 import io
-import os
+import logging
 import secrets
 
-import aiohttp
 from aiohttp import web
 from homeassistant.components.frontend import async_register_built_in_panel
 from homeassistant.components.http import HomeAssistantView
 from homeassistant.core import HomeAssistant
 
-from .const import ADDON_SLUG, SUPERVISOR_URL
+from .const import ADDON_SLUG
+
+_LOGGER = logging.getLogger(__name__)
 
 URL_PAPER = "/api/safe_store/paper"
 URL_STATUS = "/api/safe_store/status"
@@ -85,47 +86,43 @@ def _decodificar(png: bytes) -> bytes | None:
     return None
 
 
-async def _slug_addon() -> str | None:
+async def _slug_addon(hass: HomeAssistant) -> str | None:
     """El slug real del add-on: lleva el hash del repositorio como prefijo."""
-    token = os.environ.get("SUPERVISOR_TOKEN")
-    if not token:
-        return None
-    cabeceras = {"Authorization": f"Bearer {token}"}
+    from homeassistant.components.hassio import get_supervisor_client
+
     try:
-        async with (
-            aiohttp.ClientSession(
-                timeout=aiohttp.ClientTimeout(total=10), headers=cabeceras
-            ) as sesion,
-            sesion.get(f"{SUPERVISOR_URL}/addons") as resp,
-        ):
-            if resp.status != 200:
-                return None
-            datos = await resp.json()
-    except (aiohttp.ClientError, TimeoutError, ValueError):
+        cliente = get_supervisor_client(hass)
+        addons = await cliente.addons.list()
+    except Exception as err:
+        _LOGGER.warning("safe_store: no pude listar los add-ons: %s", err)
         return None
 
-    for addon in (datos.get("data") or {}).get("addons", []):
-        if str(addon.get("slug", "")).endswith(ADDON_SLUG):
-            return str(addon["slug"])
+    for addon in addons:
+        if str(addon.slug).endswith(ADDON_SLUG):
+            return str(addon.slug)
     return None
 
 
-async def _supervisor(metodo: str, ruta: str, cuerpo: dict | None = None) -> bool:
-    """Llama al Supervisor con el token del core, sin bloquear el event loop."""
-    token = os.environ.get("SUPERVISOR_TOKEN")
-    if not token:
-        return False
-    cabeceras = {"Authorization": f"Bearer {token}"}
+async def _restaurar_en_addon(hass: HomeAssistant, slug: str, clave: bytes) -> bool:
+    """Guarda la llave en las opciones del add-on y lo reinicia.
+
+    Va por el cliente del Supervisor que expone la integración `hassio`, sin
+    token de la API: la llamada por red con `SUPERVISOR_TOKEN` queda obsoleta en
+    Home Assistant 2027.6.
+    """
+    from aiohasupervisor.models import AddonsOptions
+    from homeassistant.components.hassio import get_supervisor_client
+
     try:
-        async with (
-            aiohttp.ClientSession(
-                timeout=aiohttp.ClientTimeout(total=20), headers=cabeceras
-            ) as sesion,
-            sesion.request(metodo, f"{SUPERVISOR_URL}{ruta}", json=cuerpo) as resp,
-        ):
-            return resp.status == 200
-    except (aiohttp.ClientError, TimeoutError, ValueError):
+        cliente = get_supervisor_client(hass)
+        await cliente.addons.set_addon_options(
+            slug, AddonsOptions(config={"master_key": clave.hex()})
+        )
+        await cliente.addons.restart_addon(slug)
+    except Exception as err:
+        _LOGGER.warning("safe_store: no pude escribir la llave en el add-on: %s", err)
         return False
+    return True
 
 
 class _PanelView(HomeAssistantView):
@@ -187,17 +184,13 @@ class PaperView(_PanelView):
         if nueva is None:
             return self.json_message("no encontre una clave valida en ese QR", status_code=400)
 
-        slug = await _slug_addon()
+        slug = await _slug_addon(hass)
         if not slug:
             return self.json_message("no encontre el add-on", status_code=503)
 
-        guardado = await _supervisor(
-            "POST", f"/addons/{slug}/options", {"options": {"master_key": nueva.hex()}}
-        )
-        if not guardado:
+        if not await _restaurar_en_addon(hass, slug, nueva):
             return self.json_message("no pude guardar la configuracion", status_code=500)
 
-        await _supervisor("POST", f"/addons/{slug}/restart")
         return self.json({"ok": True, "huella": huella(nueva)})
 
 
